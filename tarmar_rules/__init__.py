@@ -2,8 +2,9 @@
 
 The single source of truth for the weapon-class x armour-tier Target-Number
 matrix and the d20 roll-over resolution (to-hit modifiers, the weapon-skill
-transfer layer, the under-strength penalty, the integrated §7 crit/fumble
-resolution, and the Hybrid armour rule). Carries no game-specific data
+transfer layer, the shared STR/DEX attribute ladder and STR weapon damage,
+the under-strength penalty, the integrated §7 crit/fumble resolution, and the
+Hybrid armour rule). Carries no game-specific data
 (weapons, armour, figures) — each game tags its own catalog with a
 ``weapon_class`` / ``armour_tier`` and calls these pure functions.
 
@@ -19,6 +20,7 @@ from .combat import (
     CRIT_DAMAGE_MULTIPLIER,
     CRIT_DAMAGE_ROLLS,
     DIE_FACES,
+    FINESSE_CLASSES,
     FUMBLE_DIE_SIDES,
     FUMBLE_DROP,
     FUMBLE_OFF_BALANCE,
@@ -26,11 +28,13 @@ from .combat import (
     FUMBLE_TABLE,
     HEAVY_CLASSES,
     MATRIX,
+    NO_STRENGTH_DAMAGE_CLASSES,
     OFF_BALANCE_PENALTY,
     SAME_CLASS_LEVEL_DIVISOR,
     SEVERE_CRIT_DAMAGE_MULTIPLIER,
     SEVERE_CRIT_DAMAGE_ROLLS,
     SKILL_BONUS_PER_LEVEL,
+    attribute_bonus,
     confirm_severe_crit,
     damage_after_armour,
     dex_modifier,
@@ -44,6 +48,7 @@ from .combat import (
     strength_fit_penalty,
     target_number,
     to_hit_bonus,
+    weapon_damage_bonus,
     weapon_skill_bonus,
 )
 
@@ -52,6 +57,7 @@ __all__ = [
     "CRIT_DAMAGE_MULTIPLIER",
     "CRIT_DAMAGE_ROLLS",
     "DIE_FACES",
+    "FINESSE_CLASSES",
     "FUMBLE_DIE_SIDES",
     "FUMBLE_DROP",
     "FUMBLE_OFF_BALANCE",
@@ -59,11 +65,13 @@ __all__ = [
     "FUMBLE_TABLE",
     "HEAVY_CLASSES",
     "MATRIX",
+    "NO_STRENGTH_DAMAGE_CLASSES",
     "OFF_BALANCE_PENALTY",
     "SAME_CLASS_LEVEL_DIVISOR",
     "SEVERE_CRIT_DAMAGE_MULTIPLIER",
     "SEVERE_CRIT_DAMAGE_ROLLS",
     "SKILL_BONUS_PER_LEVEL",
+    "attribute_bonus",
     "confirm_severe_crit",
     "damage_after_armour",
     "dex_modifier",
@@ -77,5 +85,6 @@ __all__ = [
     "strength_fit_penalty",
     "target_number",
     "to_hit_bonus",
+    "weapon_damage_bonus",
     "weapon_skill_bonus",
 ]

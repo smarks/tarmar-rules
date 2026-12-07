@@ -13,17 +13,134 @@ import pytest
 
 from tarmar_rules import combat
 
+# tarmar-rules#4 (2026-12-06): one ladder for STR and DEX. Written out score
+# by score rather than recomputed from the formula, so a formula edit fails
+# here instead of being mirrored by the test.
+ATTRIBUTE_LADDER: dict[int, int] = {
+    0: -4, 1: -4,
+    2: -3, 3: -3,
+    4: -2, 5: -2,
+    6: -1, 7: -1,
+    8: 0, 9: 0, 10: 0, 11: 0,
+    12: 1, 13: 1,
+    14: 2, 15: 2,
+    16: 3, 17: 3,
+    18: 4, 19: 4,
+    20: 5, 21: 5,
+    22: 6, 23: 6,
+    24: 7, 25: 7,
+    26: 8, 27: 8,
+    28: 9, 29: 9,
+    30: 10,
+}  # fmt: skip
+
+
+@pytest.mark.parametrize(("score", "expected"), sorted(ATTRIBUTE_LADDER.items()))
+def test_attribute_bonus_ladder(score: int, expected: int) -> None:
+    assert combat.attribute_bonus(score) == expected
+
+
+@pytest.mark.parametrize("score", sorted(ATTRIBUTE_LADDER))
+def test_dex_modifier_is_the_attribute_ladder(score: int) -> None:
+    assert combat.dex_modifier(score) == combat.attribute_bonus(score)
+
 
 def test_dex_modifier_floors_toward_negative() -> None:
     assert combat.dex_modifier(10) == 0
     assert combat.dex_modifier(14) == 2
     assert combat.dex_modifier(18) == 4
-    assert combat.dex_modifier(9) == -1
+    # tarmar-rules#4: 8 and 9 now give 0 (was -1 under floor((DEX - 10) / 2)).
+    assert combat.dex_modifier(9) == 0
+    assert combat.dex_modifier(7) == -1
+    assert combat.dex_modifier(5) == -2
 
 
 def test_dodge_modifier_floors_at_zero() -> None:
     assert combat.dodge_modifier(8) == 0
     assert combat.dodge_modifier(16) == 3
+    for score in range(8):
+        assert combat.dodge_modifier(score) == 0
+
+
+@pytest.mark.parametrize("dexterity", [8, 9])
+def test_to_hit_bonus_at_dex_eight_and_nine_is_zero(dexterity: int) -> None:
+    assert (
+        combat.to_hit_bonus(
+            effective_dexterity=dexterity,
+            skill_level=0,
+            effective_strength=10,
+            str_req=None,
+        )
+        == 0
+    )
+
+
+@pytest.mark.parametrize(("strength", "expected"), [(6, -1), (8, 0), (12, 1), (18, 4)])
+def test_weapon_damage_bonus_striking_takes_the_strength_ladder(
+    strength: int, expected: int
+) -> None:
+    assert (
+        combat.weapon_damage_bonus(
+            strength=strength, dexterity=10, weapon_class="Striking"
+        )
+        == expected
+    )
+
+
+def test_weapon_damage_bonus_crossbow_takes_nothing() -> None:
+    for strength, dexterity in ((18, 18), (3, 3)):
+        assert (
+            combat.weapon_damage_bonus(
+                strength=strength,
+                dexterity=dexterity,
+                weapon_class="Missile — Crossbows",
+            )
+            == 0
+        )
+
+
+@pytest.mark.parametrize(
+    ("strength", "dexterity", "expected"),
+    [
+        (8, 18, 4),  # DEX carries the finesse weapon
+        (18, 8, 4),  # STR carries it
+        (6, 6, -1),  # weak and clumsy: the larger of two -1s
+    ],
+)
+def test_weapon_damage_bonus_finesse_takes_the_larger_ladder_value(
+    strength: int, dexterity: int, expected: int
+) -> None:
+    assert (
+        combat.weapon_damage_bonus(
+            strength=strength, dexterity=dexterity, weapon_class="Piercing"
+        )
+        == expected
+    )
+
+
+def test_weapon_damage_bonus_bow_takes_strength() -> None:
+    assert (
+        combat.weapon_damage_bonus(
+            strength=14, dexterity=18, weapon_class="Missile — Bows"
+        )
+        == 2
+    )
+
+
+def test_weapon_damage_bonus_unknown_class_takes_strength() -> None:
+    assert (
+        combat.weapon_damage_bonus(
+            strength=16, dexterity=18, weapon_class="Not A Weapon Class"
+        )
+        == 3
+    )
+
+
+def test_damage_class_sets_name_matrix_classes() -> None:
+    assert combat.FINESSE_CLASSES == frozenset({"Piercing"})
+    assert combat.NO_STRENGTH_DAMAGE_CLASSES == frozenset({"Missile — Crossbows"})
+    assert combat.FINESSE_CLASSES <= combat.MATRIX.keys()
+    assert combat.NO_STRENGTH_DAMAGE_CLASSES <= combat.MATRIX.keys()
 
 
 # tarmar-studio #119 (2026-08-28) replaced the capped 0/2/4/6
