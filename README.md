@@ -8,8 +8,13 @@ It owns the *policy* of Tarmar combat:
 - the weapon-class × armour-tier **Target Number matrix** (`MATRIX`),
 - the d20 roll-over resolution, with the §7 crit/fumble outcomes integrated
   in (`resolve_attack`, `target_number`),
-- to-hit modifiers (`dex_modifier`, `skill_bonus`, `strength_fit_penalty`,
-  `to_hit_bonus`),
+- the **shared STR/DEX ladder** (`attribute_bonus`: `(score − 10) // 2` from
+  10 up, 0 at 8–9, `(score − 8) // 2` below 8),
+- to-hit modifiers (`dex_modifier` — the ladder on DEX — `skill_bonus`,
+  `strength_fit_penalty`, `to_hit_bonus`),
+- **weapon damage from STR** (`weapon_damage_bonus` — the STR ladder value,
+  the larger of STR and DEX for a finesse weapon in `FINESSE_CLASSES`, nothing
+  for a crossbow in `NO_STRENGTH_DAMAGE_CLASSES`),
 - the **weapon-skill transfer layer** — a Weapon skill's full bonus with its
   own weapon, half with another weapon of the same class, none across
   classes or through an Unusual weapon (`same_class_skill_bonus`,

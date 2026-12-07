@@ -42,20 +42,30 @@ The pre-v0.3.0 helpers (:func:`confirm_severe_crit`, the bare-string
 ``melee`` consumer imports them directly and this release does not require it
 to change. New code should use :func:`resolve_attack`'s integrated result and
 :func:`fumble_table_lookup` instead.
+
+v0.4.0 (tarmar-rules#4, ruling of 2026-12-06): **one ladder for STR and DEX.**
+:func:`attribute_bonus` is the single definition — ``(score − 10) // 2`` from
+10 up, 0 at 8–9, ``(score − 8) // 2`` below 8. :func:`dex_modifier` now reads
+it (one point kinder per band below 10 than the old ``floor((DEX − 10) / 2)``;
+identical from 10 up), and :func:`weapon_damage_bonus` adds it to weapon
+damage from STR, with finesse (:data:`FINESSE_CLASSES`) taking the larger of
+STR and DEX and crossbows (:data:`NO_STRENGTH_DAMAGE_CLASSES`) taking nothing.
 """
 
-import math
-
 # §6 — base Target Number by weapon class and armour tier. Source of truth.
+# The class names the module refers to by name are declared once here and
+# used as the matrix keys, so a rename can't leave a reference behind.
+PIERCING_CLASS = "Piercing"
+CROSSBOWS_CLASS = "Missile — Crossbows"
 ARMOUR_TIERS: tuple[str, ...] = ("None", "Light", "Medium", "Heavy")
 MATRIX: dict[str, dict[str, int]] = {
-    "Piercing": {"None": 11, "Light": 14, "Medium": 18, "Heavy": 22},
+    PIERCING_CLASS: {"None": 11, "Light": 14, "Medium": 18, "Heavy": 22},
     "Striking": {"None": 13, "Light": 14, "Medium": 16, "Heavy": 18},
     "Thrusting": {"None": 12, "Light": 14, "Medium": 16, "Heavy": 19},
     "Heavy Striking": {"None": 14, "Light": 14, "Medium": 15, "Heavy": 16},
     "Heavy Thrusting": {"None": 14, "Light": 14, "Medium": 15, "Heavy": 15},
     "Missile — Bows": {"None": 12, "Light": 14, "Medium": 17, "Heavy": 20},
-    "Missile — Crossbows": {"None": 13, "Light": 14, "Medium": 15, "Heavy": 16},
+    CROSSBOWS_CLASS: {"None": 13, "Light": 14, "Medium": 15, "Heavy": 16},
     "Flexible / Snare": {"None": 13, "Light": 16, "Medium": 19, "Heavy": 22},
 }
 
@@ -102,8 +112,17 @@ FUMBLE_TABLE: tuple[tuple[int, str, str, str], ...] = (
     (6, "weapon_stress", "Weapon takes stress", "Breaks on a second fumble"),
 )
 
+# Attribute ladder knobs (tarmar-rules#4), read only by attribute_bonus.
+ATTRIBUTE_BONUS_HIGH_BASE = 10  # score >= 10: (score - 10) // 2
+ATTRIBUTE_BONUS_LOW_BASE = 8  # score < 8: (score - 8) // 2; 8-9 give 0
+ATTRIBUTE_BONUS_STEP = 2  # one point of bonus per two points of score
+
+# Weapon damage from STR (tarmar-rules#4). Finesse weapons take the larger of
+# the STR and DEX ladder values; crossbows take no attribute bonus at all.
+FINESSE_CLASSES: frozenset[str] = frozenset({PIERCING_CLASS})
+NO_STRENGTH_DAMAGE_CLASSES: frozenset[str] = frozenset({CROSSBOWS_CLASS})
+
 # §3 modifier knobs.
-DEX_MODIFIER_DIVISOR = 2  # floor((DEX - 10) / 2)
 SKILL_BONUS_PER_LEVEL = 1  # +1 to hit per weapon-skill level, no cap (tarmar-studio #119)
 SAME_CLASS_LEVEL_DIVISOR = 2  # other weapons of the same class: floor(level / 2)
 SHORTFALL_PENALTY_PER_POINT = (
@@ -111,17 +130,71 @@ SHORTFALL_PENALTY_PER_POINT = (
 )
 
 
-def dex_modifier(dexterity: int) -> int:
-    """To-hit bonus from DEX: ``floor((DEX - 10) / DEX_MODIFIER_DIVISOR)``.
+def attribute_bonus(score: int) -> int:
+    """The shared STR/DEX ladder: the bonus an attribute score gives.
 
-    Pass the attacker's *effective* dexterity (after aging). Can be negative.
+    The single definition of the ladder (tarmar-rules#4). From 10 up it is
+    ``(score − 10) // 2``; 8 and 9 give 0; below 8 it is ``(score − 8) // 2``
+    (floor division, so 6–7 give −1, 4–5 give −2, and so on).
+
+    Args:
+        score: The attribute score (effective, after aging and any armour
+            penalty the caller applies).
+
+    Returns:
+        The bonus, negative below 8.
     """
-    return math.floor((dexterity - 10) / DEX_MODIFIER_DIVISOR)
+    if score >= ATTRIBUTE_BONUS_HIGH_BASE:
+        return (score - ATTRIBUTE_BONUS_HIGH_BASE) // ATTRIBUTE_BONUS_STEP
+    if score >= ATTRIBUTE_BONUS_LOW_BASE:
+        return 0
+    return (score - ATTRIBUTE_BONUS_LOW_BASE) // ATTRIBUTE_BONUS_STEP
+
+
+def dex_modifier(dexterity: int) -> int:
+    """To-hit bonus from DEX: :func:`attribute_bonus` of the dexterity.
+
+    Args:
+        dexterity: The attacker's *effective* dexterity (after aging).
+
+    Returns:
+        The DEX to-hit bonus, negative below 8.
+    """
+    return attribute_bonus(dexterity)
 
 
 def dodge_modifier(dexterity: int) -> int:
     """Defender's dodge added to the Target Number — DEX modifier, floored at 0."""
     return max(0, dex_modifier(dexterity))
+
+
+def weapon_damage_bonus(*, strength: int, dexterity: int, weapon_class: str) -> int:
+    """Attribute bonus added once to an armed hit's damage (tarmar-rules#4).
+
+    A crossbow (:data:`NO_STRENGTH_DAMAGE_CLASSES`) adds nothing. A finesse
+    weapon (:data:`FINESSE_CLASSES`) adds the larger of the STR and DEX
+    :func:`attribute_bonus`. Every other class adds the STR bonus. A
+    critical's extra damage dice do not repeat it.
+
+    The caller applies the exclusions this function cannot see: bare hands
+    (their own STR table), weapons without rollable damage, and beasts'
+    natural attacks get no call.
+
+    Args:
+        strength: The attacker's effective strength.
+        dexterity: The attacker's combat dexterity, armour penalty included.
+        weapon_class: The weapon's :data:`MATRIX` class string. A class not
+            in the matrix gets the STR bonus.
+
+    Returns:
+        The damage modifier, negative for a weak attacker.
+    """
+    if weapon_class in NO_STRENGTH_DAMAGE_CLASSES:
+        return 0
+    strength_bonus = attribute_bonus(strength)
+    if weapon_class in FINESSE_CLASSES:
+        return max(strength_bonus, attribute_bonus(dexterity))
+    return strength_bonus
 
 
 def skill_bonus(skill_level: int) -> int:
